@@ -13,6 +13,12 @@ infrastructure together.
      below (omit any that are empty). On release, rename this section to the new
      version with a date and start a fresh Unreleased section. -->
 
+### Added
+
+- A GitHub Actions workflow runs the backend tests and `ruff check`, and the
+  frontend build, on every pull request, using the commands in
+  `docs/development.md`.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added
