@@ -13,6 +13,12 @@ infrastructure together.
      below (omit any that are empty). On release, rename this section to the new
      version with a date and start a fresh Unreleased section. -->
 
+### Fixed
+
+- `backend/test/run_tests.sh` now measures coverage of the `src` package. It passed
+  `--cov=codekb`, which is not an importable module, so the coverage report was empty
+  ("No data to report"). Its usage text now names the `test/` directory.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added
