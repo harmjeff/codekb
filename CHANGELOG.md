@@ -13,6 +13,14 @@ infrastructure together.
      below (omit any that are empty). On release, rename this section to the new
      version with a date and start a fresh Unreleased section. -->
 
+### Fixed
+
+- The TypeScript parser now indexes every declarator of a declaration (`const f = () => 1, g = () => 2;`
+  gave one component named `f` covering both), and indexes `export default function () {}` and
+  `export default () => {}` as a function named `default`, as the JavaScript parser already did. The
+  duplicate `anonymous` component that each `const f = () => ...` produced, and which shared one id
+  with every other, is no longer created.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added

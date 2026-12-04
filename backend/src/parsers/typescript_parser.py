@@ -69,7 +69,15 @@ class TypeScriptParser(BaseLanguageParser):
                                 extract_from_node(grandchild, component.id)
 
             elif node.type in ["variable_declaration", "lexical_declaration"]:
-                component = self._extract_variable_component(
+                components.extend(
+                    self._extract_variable_components(
+                        node, source_lines, file_path, parent_component
+                    )
+                )
+
+            elif node.type == "function_expression" and node.parent.type == "export_statement":
+                # `export default function () {}`
+                component = self._extract_function_component(
                     node, source_lines, file_path, parent_component
                 )
                 if component:
@@ -111,7 +119,14 @@ class TypeScriptParser(BaseLanguageParser):
     ) -> Optional[Component]:
         """Extract TypeScript function component."""
         try:
-            function_name = "anonymous"
+            parent_type = node.parent.type if node.parent else None
+            if node.type == "arrow_function" and parent_type == "variable_declarator":
+                # `const f = () => 1` is extracted as `f` by the variable declaration; do not
+                # add a second, unnamed component for its value.
+                return None
+
+            # An unnamed default export is called "default", as in the JavaScript parser.
+            function_name = "default" if parent_type == "export_statement" else "anonymous"
 
             # Handle different node types for function extraction
             if node.type == "method_definition":
@@ -190,63 +205,65 @@ class TypeScriptParser(BaseLanguageParser):
         except Exception:
             return None
 
-    def _extract_variable_component(
+    def _extract_variable_components(
         self, node: Any, source_lines: List[str], file_path: Path, parent_component: Optional[str]
-    ) -> Optional[Component]:
-        """Extract TypeScript variable/constant component."""
-        try:
-            for child in node.children:
-                if child.type == "variable_declarator":
-                    variable_name = None
-                    is_function = False
+    ) -> List[Component]:
+        """Extract one component per declarator of a variable/constant declaration."""
+        found: List[Component] = []
+        for child in node.children:
+            if child.type != "variable_declarator":
+                continue
+            try:
+                variable_name = None
+                is_function = False
 
-                    for grandchild in child.children:
-                        if grandchild.type == "identifier":
-                            variable_name = self._get_node_text(grandchild, source_lines)
-                        elif grandchild.type in ["arrow_function", "function_expression"]:
-                            is_function = True
-                        elif grandchild.type == "call_expression":
-                            # Check if call expression contains a function (e.g., catchErrors(async () => {}))
-                            is_function = self._contains_function_in_call(grandchild, source_lines)
+                for grandchild in child.children:
+                    if grandchild.type == "identifier":
+                        variable_name = self._get_node_text(grandchild, source_lines)
+                    elif grandchild.type in ["arrow_function", "function_expression"]:
+                        is_function = True
+                    elif grandchild.type == "call_expression":
+                        # Check if call expression contains a function (e.g., catchErrors(async () => {}))
+                        is_function = self._contains_function_in_call(grandchild, source_lines)
 
-                    if not variable_name or variable_name.startswith("_"):
-                        return None
+                if not variable_name or variable_name.startswith("_"):
+                    continue
 
-                    component_id = self.make_id(file_path, variable_name, parent_component)
+                component_id = self.make_id(file_path, variable_name, parent_component)
 
-                    if is_function:
-                        component_type = (
-                            ComponentType.METHOD if parent_component else ComponentType.FUNCTION
-                        )
-                        parameters = self._extract_function_parameters_from_declarator(
-                            child, source_lines
-                        )
-                    else:
-                        is_const = any(c.type == "const" for c in node.children)
-                        component_type = (
-                            ComponentType.CONSTANT if is_const else ComponentType.VARIABLE
-                        )
-                        parameters = []
-
-                    attributes = ComponentAttributes(
-                        signature=self._get_node_text(node, source_lines),
-                        parameters=parameters,
-                        visibility=Visibility.PUBLIC,
-                        line_count=node.end_point[0] - node.start_point[0] + 1,
+                if is_function:
+                    component_type = (
+                        ComponentType.METHOD if parent_component else ComponentType.FUNCTION
                     )
-
-                    return self._create_component(
-                        component_id,
-                        component_type,
-                        node,
-                        file_path,
-                        "typescript",
-                        attributes,
-                        parent_component,
+                    parameters = self._extract_function_parameters_from_declarator(
+                        child, source_lines
                     )
-            return None
-        except Exception:
-            return None
+                else:
+                    is_const = any(c.type == "const" for c in node.children)
+                    component_type = ComponentType.CONSTANT if is_const else ComponentType.VARIABLE
+                    parameters = []
+
+                attributes = ComponentAttributes(
+                    signature=self._get_node_text(node, source_lines),
+                    parameters=parameters,
+                    visibility=Visibility.PUBLIC,
+                    line_count=node.end_point[0] - node.start_point[0] + 1,
+                )
+
+                component = self._create_component(
+                    component_id,
+                    component_type,
+                    node,
+                    file_path,
+                    "typescript",
+                    attributes,
+                    parent_component,
+                )
+                if component:
+                    found.append(component)
+            except Exception:
+                continue
+        return found
 
     def _extract_function_parameters_from_declarator(
         self, declarator_node: Any, source_lines: List[str]
