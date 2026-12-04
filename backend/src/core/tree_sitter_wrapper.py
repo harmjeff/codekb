@@ -7,6 +7,7 @@ source code files and extracting structural information.
 
 from pathlib import Path
 from typing import Dict, Any, Set, Optional
+import codecs
 import re
 
 try:
@@ -213,6 +214,33 @@ _TS_ANNOT_RE = re.compile(
 def _blank(span: bytes) -> bytes:
     """Overwrite a byte span with spaces, preserving newlines (and length)."""
     return bytes(b if b in (0x0A, 0x0D) else 0x20 for b in span)
+
+
+def _pad_invalid_utf8(error: UnicodeError) -> tuple:
+    """Codec error handler: one ASCII ``_`` per undecodable byte."""
+    if not isinstance(error, UnicodeDecodeError):
+        raise error
+    return "_" * (error.end - error.start), error.end
+
+
+codecs.register_error("codekb_pad_invalid", _pad_invalid_utf8)
+
+
+def _ensure_valid_utf8(source: bytes) -> bytes:
+    """Return ``source`` unchanged if it is valid UTF-8, else a same-length copy.
+
+    The language parsers decode the file strictly, so a single byte that is not
+    valid UTF-8 (a Latin-1 ``\xe9`` in a comment, for example) would make them
+    raise and drop every component in the file. Each undecodable byte is replaced
+    by one ASCII ``_``, which is legal inside an identifier, a string and a
+    comment alike. The copy has the same length, so Tree-sitter byte offsets and
+    line numbers are unchanged.
+    """
+    try:
+        source.decode("utf-8")
+        return source
+    except UnicodeDecodeError:
+        return source.decode("utf-8", "codekb_pad_invalid").encode("utf-8")
 
 
 def _sanitize_c_family_source(source: bytes) -> bytes:
@@ -499,6 +527,10 @@ class TreeSitterWrapper:
                     source_code = file.read()
             except Exception as e:
                 raise ParseError(f"Failed to read file: {e}", file_path)
+
+            # A file that is not valid UTF-8 (e.g. Latin-1) must still yield
+            # components; length-preserving, so offsets are unchanged.
+            source_code = _ensure_valid_utf8(source_code)
 
             # C/C++ only: neutralize declaration-position macros that tree-sitter
             # cannot expand (API export macros, Clang thread-safety annotations).
