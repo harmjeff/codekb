@@ -1205,6 +1205,7 @@ class CodeKBService:
 
             # 3. Delete ALL S3 objects under the space prefix
             prefix = f"spaces/{space_id}/"
+            failed_keys: list[str] = []
             try:
                 paginator = self.kb_manager.s3_client.get_paginator("list_objects_v2")
                 pages_seen = 0
@@ -1219,11 +1220,24 @@ class CodeKBService:
                         logger.debug(
                             f"s3.delete_objects: {len(keys)} key(s) under s3://{bucket_name}/{prefix}"
                         )
-                        self.kb_manager.s3_client.delete_objects(
+                        response = self.kb_manager.s3_client.delete_objects(
                             Bucket=bucket_name,
                             Delete={"Objects": [{"Key": k} for k in keys]},
                         )
-                        logger.info(f"Deleted {len(keys)} S3 objects under {prefix}")
+                        # S3 answers 200 even when it could not delete some keys; those
+                        # are listed under "Errors" and must not count as deleted.
+                        batch_errors = response.get("Errors") or []
+                        failed_keys.extend(
+                            f"{e.get('Key')} ({e.get('Code')})" for e in batch_errors
+                        )
+                        logger.info(
+                            f"Deleted {len(keys) - len(batch_errors)} S3 objects under {prefix}"
+                        )
+                if failed_keys:
+                    raise RuntimeError(
+                        f"S3 could not delete {len(failed_keys)} object(s): "
+                        + ", ".join(failed_keys[:5])
+                    )
             except Exception as e:
                 logger.error(f"S3 prefix cleanup failed for '{space_id}': {e}", exc_info=True)
                 error_msg = (
