@@ -7,7 +7,7 @@ build/
 bin/
 **/lib/
 
-# scripts/bundle.sh output: customer zips and its scratch build workspaces
+# Release build output: customer zips and their scratch build workspaces
 /release/
 
 # ─────────────────────────────────────────────────────────────

@@ -2,19 +2,19 @@
 # Run the backend test suite with coverage.
 #
 # Usage:
-#   bash tests/run_tests.sh              # run everything, terminal coverage
-#   bash tests/run_tests.sh --html       # also emit an HTML coverage report
-#   bash tests/run_tests.sh -- -k foo    # pass extra args through to pytest
+#   bash test/run_tests.sh              # run everything, terminal coverage
+#   bash test/run_tests.sh --html       # also emit an HTML coverage report
+#   bash test/run_tests.sh -- -k foo    # pass extra args through to pytest
 #
 # Anything after `--` is forwarded to pytest, so you can still target a single
-# file, class, or test (e.g. `bash tests/run_tests.sh -- tests/test_config.py`).
+# file, class, or test (e.g. `bash test/run_tests.sh -- test/test_config.py`).
 
 set -e
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 PROJECT_ROOT="$( cd "$SCRIPT_DIR/.." && pwd )"
 
-COV_REPORTS=(--cov=codekb --cov-report=term-missing)
+COV_REPORTS=(--cov=src --cov-report=term-missing)
 PYTEST_EXTRA=()
 
 while (( "$#" )); do
