@@ -24,6 +24,18 @@ logger = get_logger(__name__)
 router = APIRouter()
 
 
+def _kms_region(key_arn: str, default_region: str) -> str:
+    """Region of a KMS key ARN (``arn:<partition>:kms:<region>:...``).
+
+    Falls back to ``default_region`` when the value is not an ARN (a bare key id
+    or alias name) or carries no region.
+    """
+    parts = key_arn.split(":", 5)
+    if len(parts) == 6 and parts[0] == "arn" and parts[2] == "kms" and parts[3]:
+        return parts[3]
+    return default_region
+
+
 def _infrastructure_status() -> dict:
     """Live readiness of the CDK-provisioned S3 infrastructure.
 
@@ -76,7 +88,7 @@ def _infrastructure_status() -> dict:
             logger.debug(f"Vector index check failed: {e}")
 
     if gitcreds_kms_arn:
-        kms = boto3.client("kms", region_name=s3_region)
+        kms = boto3.client("kms", region_name=_kms_region(gitcreds_kms_arn, s3_region))
         try:
             kms.describe_key(KeyId=gitcreds_kms_arn)
             kms_ok = True
