@@ -165,8 +165,12 @@ async def create_hyperspace(body: CreateHyperspaceRequest, request: Request) -> 
     """Create a new hyperspace."""
     user = require_current_user(request)
     try:
-        return CodeKBService.instance().create_hyperspace(
-            body.name, body.space_ids, created_by=user.email, created_by_sub=user.sub
+        return await asyncio.to_thread(
+            CodeKBService.instance().create_hyperspace,
+            body.name,
+            body.space_ids,
+            created_by=user.email,
+            created_by_sub=user.sub,
         )
     except SpaceNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))

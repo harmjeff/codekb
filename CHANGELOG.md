@@ -21,6 +21,14 @@ infrastructure together.
   cuts duplicate load time and peak memory, and different spaces still load in
   parallel.
 
+- The analysis, space and hyperspace REST routes (`POST /api/spaces/{id}/refresh`,
+  `GET /api/spaces/{id}/status`, `GET /api/spaces/{id}/knowledge-base`,
+  `GET /api/spaces/{id}/overview/{doc_key}`, `POST /api/spaces/{id}/generate-overview`,
+  `POST /api/spaces/upload-url`, `POST /api/spaces/upload`, `GET /api/spaces/{id}`,
+  `DELETE /api/spaces/{id}` and `POST /api/hyperspaces`) and the `load_knowledge_base`
+  MCP tool no longer block the asyncio event loop while they read or write S3, so one
+  slow call no longer delays every other request of the process.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added

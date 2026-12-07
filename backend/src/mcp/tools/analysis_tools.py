@@ -27,7 +27,7 @@ async def load_knowledge_base(space_id: str, ctx: Context = None) -> str:
         codekb_service = CodeKBService.instance()
 
         # Verify the space loads successfully
-        space_info = codekb_service.get_space(space_id)
+        space_info = await asyncio.to_thread(codekb_service.get_space, space_id)
 
         component_count = space_info.get("component_count", 0)
         stats = space_info.get("statistics", {})

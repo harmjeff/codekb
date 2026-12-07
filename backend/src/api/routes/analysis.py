@@ -6,6 +6,8 @@ GET    /spaces/{id}/knowledge-base       — get raw knowledge base JSON
 GET    /spaces/{id}/overview/{doc_key}   — get a Space Overview markdown document
 """
 
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
@@ -121,7 +123,12 @@ async def refresh_space(
     user = require_current_user(request)
     codekb_service = CodeKBService.instance()
     try:
-        return codekb_service.refresh_space(space_id=space_id, actor=user.email, actor_sub=user.sub)
+        return await asyncio.to_thread(
+            codekb_service.refresh_space,
+            space_id=space_id,
+            actor=user.email,
+            actor_sub=user.sub,
+        )
     except SpaceNotFoundError:
         raise HTTPException(status_code=404, detail=f"Space not found: {space_id}")
     except ServiceError as e:
@@ -135,7 +142,7 @@ async def get_analysis_status(
     """Get the current analysis pipeline status for a space."""
     require_current_user(request)
     codekb_service = CodeKBService.instance()
-    return codekb_service.get_analysis_status(space_id)
+    return await asyncio.to_thread(codekb_service.get_analysis_status, space_id)
 
 
 @router.get("/{space_id}/knowledge-base")
@@ -146,7 +153,7 @@ async def get_knowledge_base(
     require_current_user(request)
     codekb_service = CodeKBService.instance()
     try:
-        return codekb_service.get_knowledge_base_raw(space_id)
+        return await asyncio.to_thread(codekb_service.get_knowledge_base_raw, space_id)
     except SpaceNotFoundError:
         raise HTTPException(status_code=404, detail=f"Knowledge base not found: {space_id}")
 
@@ -163,7 +170,9 @@ async def get_overview_document(
     require_current_user(request)
     codekb_service = CodeKBService.instance()
     try:
-        content = codekb_service.get_space_overview_document(space_id, doc_key)
+        content = await asyncio.to_thread(
+            codekb_service.get_space_overview_document, space_id, doc_key
+        )
         return PlainTextResponse(content, media_type="text/markdown")
     except SpaceNotFoundError:
         raise HTTPException(
@@ -201,8 +210,10 @@ async def generate_overview(
         )
     codekb_service = CodeKBService.instance()
     try:
-        return codekb_service.start_overview_generation(
-            space_id, overview_language=body.overview_language if body else None
+        return await asyncio.to_thread(
+            codekb_service.start_overview_generation,
+            space_id,
+            overview_language=body.overview_language if body else None,
         )
     except SpaceNotFoundError:
         raise HTTPException(status_code=404, detail=f"Space not found: {space_id}")

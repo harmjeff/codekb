@@ -221,7 +221,8 @@ async def generate_upload_url(body: UploadUrlRequest, request: Request) -> dict:
         raise HTTPException(status_code=403, detail="Zip upload is disabled on this instance.")
     codekb_service = CodeKBService.instance()
     try:
-        return codekb_service.generate_upload_url(
+        return await asyncio.to_thread(
+            codekb_service.generate_upload_url,
             space_name=body.space_name,
             summarize=body.summarize,
             omit_low_business_relevance=body.omit_low_business_relevance,
@@ -240,7 +241,8 @@ async def start_upload_analysis(body: StartUploadAnalysisRequest, request: Reque
         raise HTTPException(status_code=403, detail="Zip upload is disabled on this instance.")
     codekb_service = CodeKBService.instance()
     try:
-        result = codekb_service.start_upload_analysis(
+        result = await asyncio.to_thread(
+            codekb_service.start_upload_analysis,
             space_id=body.space_id,
             space_name=body.space_name,
             summarize=body.summarize,
@@ -261,7 +263,7 @@ async def get_space(space_id: str, request: Request, _authz: None = Depends(gate
     require_current_user(request)
     codekb_service = CodeKBService.instance()
     try:
-        return codekb_service.get_space(space_id)
+        return await asyncio.to_thread(codekb_service.get_space, space_id)
     except SpaceNotFoundError:
         raise HTTPException(status_code=404, detail=f"Space not found: {space_id}")
 
@@ -279,7 +281,7 @@ async def delete_space(space_id: str, request: Request, _authz: None = Depends(g
     # Mark space as DELETING atomically (raises 404 if space doesn't exist,
     # 409 if the space is being indexed and must not be deleted mid-flight)
     try:
-        codekb_service.mark_space_deleting(space_id)
+        await asyncio.to_thread(codekb_service.mark_space_deleting, space_id)
     except SpaceNotFoundError:
         raise HTTPException(status_code=404, detail=f"Space not found: {space_id}")
     except SpaceBusyError:
