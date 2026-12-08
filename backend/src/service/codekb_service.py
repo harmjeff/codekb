@@ -642,6 +642,16 @@ class SpaceLanguageSettingsView(NamedTuple):
     analysis_language: str | None
 
 
+class _SpaceLoadLock:
+    """A per-space load lock and the number of threads using it (guarded by the cache lock)."""
+
+    __slots__ = ("lock", "users")
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.users = 0
+
+
 class CodeKBService:
     """Service layer for CodeKB — a process-wide singleton.
 
@@ -694,6 +704,9 @@ class CodeKBService:
         self._context_cache: OrderedDict[str, AnalysisContext] = OrderedDict()
         # Guards the cache bookkeeping only.
         self._context_cache_lock = threading.Lock()
+        # One lock per space with a load in flight, so concurrent threads load a space
+        # once. Entries are dropped when the last user leaves (see _load_context).
+        self._space_load_locks: dict[str, _SpaceLoadLock] = {}
         self._max_cached_spaces = int(get_config("service.max_cached_spaces"))
         if self._max_cached_spaces < 1:
             raise ConfigError(
@@ -734,7 +747,32 @@ class CodeKBService:
                 self._context_cache.move_to_end(space_id)  # now most recently used
                 return cached
 
-        # Loaded outside the lock on purpose: load_space reads S3 and can take
+        # One load per space at a time. Threads for the same space wait on its lock and
+        # reuse the result; different spaces use different locks and load in parallel.
+        # The registry is touched under the cache lock, but the per-space lock is
+        # taken after that lock is released, so the two never nest.
+        with self._context_cache_lock:
+            entry = self._space_load_locks.get(space_id)
+            if entry is None:
+                entry = self._space_load_locks[space_id] = _SpaceLoadLock()
+            entry.users += 1
+        try:
+            with entry.lock:
+                with self._context_cache_lock:
+                    cached = self._context_cache.get(space_id)
+                    if cached is not None:  # loaded by the thread we waited for
+                        self._context_cache.move_to_end(space_id)
+                        return cached
+                return self._load_and_cache_context(space_id)
+        finally:
+            with self._context_cache_lock:
+                entry.users -= 1
+                if entry.users == 0:
+                    self._space_load_locks.pop(space_id, None)
+
+    def _load_and_cache_context(self, space_id: str) -> AnalysisContext:
+        """Read a space from storage and cache it. Callers hold the space's load lock."""
+        # Loaded outside the cache lock on purpose: load_space reads S3 and can take
         # seconds. Holding the lock across it would make one slow space block cache
         # lookups for every other space.
         try:
@@ -750,9 +788,9 @@ class CodeKBService:
         ctx.checked_at = time.monotonic()
 
         with self._context_cache_lock:
-            # The lock was released during the load, so another thread may have
-            # cached this same space meanwhile. Prefer the entry already there, so
-            # callers share one object instead of accumulating duplicate copies.
+            # The cache may have been filled meanwhile (e.g. by a path that does not
+            # take the load lock). Prefer the entry already there, so callers share
+            # one object instead of accumulating duplicate copies.
             existing = self._context_cache.get(space_id)
             if existing is not None:
                 self._context_cache.move_to_end(space_id)
