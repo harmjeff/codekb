@@ -160,6 +160,7 @@ count, and old-object retention.
 | `CODEKB_COGNITO_REGION`, `CODEKB_COGNITO_IDP_NAME` | unset | For a reused pool: its region, and a federated provider to send users to |
 | `CODEKB_COGNITO_PREFIX` | `<prefix>-<account>` | Hosted-UI domain prefix for a new pool. Must be unique in the region |
 | `CODEKB_ALLOW_LOCALHOST_REDIRECTS` | unset | `true` adds `http://localhost:5173` callbacks, for UI development. Never in production |
+| `CODEKB_VPC_CIDR` | CDK default `10.0.0.0/16` | IPv4 CIDR for the service VPC, prefix `/16` to `/24` (for example `172.20.0.0/16`). Set it when the default overlaps a network you peer with. An invalid value fails at synth. Changing it on a deployed stack replaces the VPC |
 
 ### OIDC federation
 

@@ -9,6 +9,7 @@ import * as iam from "aws-cdk-lib/aws-iam";
 import * as kms from "aws-cdk-lib/aws-kms";
 import * as logs from "aws-cdk-lib/aws-logs";
 import { Construct } from "constructs";
+import { validateVpcCidr } from "../config/env";
 
 /**
  * Locate the repository root (the directory holding the Dockerfile and
@@ -38,6 +39,11 @@ function findRepoRoot(start: string): string {
 export interface ServiceStackProps extends cdk.StackProps {
   /** Lowercased name prefix, e.g. "codekb-alpha" (projectName + stage). */
   resourcePrefix: string;
+  /**
+   * IPv4 CIDR for the VPC (CODEKB_VPC_CIDR), prefix /16 to /24. Default: the
+   * CDK default, 10.0.0.0/16. Changing it on a deployed stack replaces the VPC.
+   */
+  vpcCidr?: string;
   /** KB bucket name (referenced by name so Service has no CFN link to Storage). */
   kbBucketName: string;
   vectorBucketName: string;
@@ -155,6 +161,9 @@ export class ServiceStack extends cdk.Stack {
 
     // VPC
     const vpc = new ec2.Vpc(this, "Vpc", {
+      ...(props.vpcCidr && {
+        ipAddresses: ec2.IpAddresses.cidr(validateVpcCidr(props.vpcCidr)),
+      }),
       maxAzs: 2,
       natGateways: 1,
       // Keep S3 off NAT: KB/vector objects and ECR image layers ride the

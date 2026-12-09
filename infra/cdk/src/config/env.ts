@@ -108,3 +108,36 @@ const envConfig: Record<string, EnvConfig> = {
 export function getEnvConfig(environment?: string): EnvConfig {
   return envConfig[environment ?? "default"] ?? envConfig["default"];
 }
+
+/**
+ * Validates an operator-supplied VPC CIDR (CODEKB_VPC_CIDR) and returns it.
+ * Throws at synth time, so a typo never reaches CloudFormation.
+ *
+ * Must be an IPv4 CIDR with a prefix length from /16 to /24 (the range AWS
+ * allows for a VPC) whose address bits below the prefix are zero.
+ */
+export function validateVpcCidr(cidr: string): string {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(
+    cidr,
+  );
+  const octets = match ? match.slice(1, 5).map(Number) : [];
+  const prefix = match ? Number(match[5]) : NaN;
+  if (!match || octets.some((o) => o > 255)) {
+    throw new Error(
+      `CODEKB_VPC_CIDR "${cidr}" is not an IPv4 CIDR block, e.g. 10.20.0.0/16.`,
+    );
+  }
+  if (prefix < 16 || prefix > 24) {
+    throw new Error(
+      `CODEKB_VPC_CIDR "${cidr}" has prefix /${prefix}; a VPC CIDR must be between /16 and /24.`,
+    );
+  }
+  const address = octets.reduce((acc, o) => acc * 256 + o, 0);
+  const hostBits = 2 ** (32 - prefix);
+  if (address % hostBits !== 0) {
+    throw new Error(
+      `CODEKB_VPC_CIDR "${cidr}" has host bits set; use the network address for /${prefix}.`,
+    );
+  }
+  return cidr;
+}

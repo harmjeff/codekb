@@ -87,3 +87,30 @@ test("ServiceStack turns the guardrail off in the container when disabled", () =
     !JSON.stringify(enabled).includes("CODEKB_BEDROCK_GUARDRAIL_ENABLED"),
   );
 });
+
+test("ServiceStack keeps the CDK default VPC range when vpcCidr is unset", () => {
+  synth().hasResourceProperties("AWS::EC2::VPC", { CidrBlock: "10.0.0.0/16" });
+});
+
+test("ServiceStack creates the VPC with the configured vpcCidr", () => {
+  synth({ vpcCidr: "172.20.0.0/20" }).hasResourceProperties("AWS::EC2::VPC", {
+    CidrBlock: "172.20.0.0/20",
+  });
+});
+
+test("ServiceStack rejects an invalid vpcCidr at synth time", () => {
+  for (const bad of [
+    "not-a-cidr",
+    "10.0.0.0",
+    "10.0.0.256/16",
+    "10.0.0.0/15",
+    "10.0.0.0/25",
+    "10.0.1.0/16",
+  ]) {
+    assert.throws(
+      () => synth({ vpcCidr: bad }),
+      /CODEKB_VPC_CIDR/,
+      `expected ${bad} to be rejected`,
+    );
+  }
+});

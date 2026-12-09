@@ -342,6 +342,8 @@ const service = new ServiceStack(app, `${resourcePrefix}-service`, {
     "CodeKB service stack: ECS Fargate running the FastAPI API and analysis worker",
     "service",
   ),
+  // Optional VPC range; unset keeps the CDK default (10.0.0.0/16).
+  vpcCidr: process.env.CODEKB_VPC_CIDR || undefined,
   kbBucketName: kbBucketNameOverride ?? storage.kbBucketName,
   vectorBucketName: vectorBucketNameOverride ?? storage.vectorBucketName,
   vectorIndexName: vectorIndexNameOverride ?? storage.vectorIndexName,
