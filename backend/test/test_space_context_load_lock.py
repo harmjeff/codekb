@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.service.codekb_service import CodeKBService
+from src.service.revalidation import RevalidationGate
 
 LOAD_SECONDS = 0.3
 THREADS = 8
@@ -57,6 +58,7 @@ def _service(loader: _Loader, status: dict | None = None) -> CodeKBService:
     service._space_load_locks = {}
     service._max_cached_spaces = 50
     service._refresh_check_ttl_s = 4 * 3600.0
+    service._revalidation = RevalidationGate()
     service.orchestrator = SimpleNamespace(load_space=loader)
     service._read_kb_etag = lambda space_id: "etag"
     service._read_status = lambda space_id: dict(status) if status else None

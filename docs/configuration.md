@@ -53,8 +53,9 @@ For sign-in settings, see [Deploying to AWS → Sign-in](deployment.md#sign-in).
 | `CODEKB_SUMMARIZATION_CONCURRENCY` | `40` in `.env.example`, `1` if unset | Analysis is slow (raise it) or Bedrock throttles (lower it) |
 | `CODEKB_PIPELINE_POOL_SIZE` | `32` | Background jobs one process runs at once. Further job requests get HTTP 429. Lower it if memory runs out |
 | `CODEKB_MAX_CACHED_SPACES` | `50` | Spaces kept in memory. Lower it when large spaces consume too much memory |
+| `CODEKB_CONTEXT_REVALIDATE_SECONDS` | `30` | Seconds between checks of a cached space against storage (one S3 HEAD per space per interval). A refresh made by another container shows up within this time. `0` disables the check. `source_cache.refresh_check_ttl_hours` also applies; the shorter positive value wins |
 | `CODEKB_SOURCE_CACHE_MAX_SIZE_GB` | `10` | GiB used by extracted source trees under `/tmp/codekb`; active pipeline working trees are additional |
-| `CODEKB_SOURCE_CACHE_REFRESH_CHECK_TTL_HOURS` | `4` | How long a replica may trust cached source and knowledge-base data before checking S3 for a refresh by another replica |
+| `CODEKB_SOURCE_CACHE_REFRESH_CHECK_TTL_HOURS` | `4` | Upper bound on how long a replica may trust cached source and knowledge-base data before checking S3 for a refresh by another replica. `CODEKB_CONTEXT_REVALIDATE_SECONDS` normally checks sooner; `0` disables the check |
 | `CODEKB_SUMMARIZATION_FAIL_AFTER_STALE_S` | `43200` | Seconds without progress before the next detailed status check marks an interrupted job failed |
 | `CODEKB_BEDROCK_READ_TIMEOUT` | `3600` in `.env.example`, `1800` if unset | Seconds to wait for one Bedrock response |
 | `CODEKB_ROOT_PATH` | unset | CodeKB is served under a path prefix. See [Deploying to AWS → Network](deployment.md#network) |

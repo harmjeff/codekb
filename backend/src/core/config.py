@@ -577,6 +577,7 @@ class ConfigurationManager(IConfigurationManager):
         "CODEKB_AUTHZ_REPO_CACHE_MAXSIZE": "authz.repo_cache_maxsize",
         # Service runtime
         "CODEKB_MAX_CACHED_SPACES": "service.max_cached_spaces",
+        "CODEKB_CONTEXT_REVALIDATE_SECONDS": "service.context_revalidate_seconds",
         "CODEKB_PIPELINE_POOL_SIZE": "service.pipeline_pool_size",
         # Local source cache. The root is deliberately not configurable — see
         # SOURCE_CACHE_ROOT in service/source_provider.py.

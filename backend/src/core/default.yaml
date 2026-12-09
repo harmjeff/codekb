@@ -456,6 +456,15 @@ service:
   # large. 
   max_cached_spaces: 50
 
+  # How often (seconds) a cached space context is checked against storage, so a
+  # refresh or re-analysis done by another container or the sync worker shows up
+  # here quickly. The check is one S3 HEAD per space per interval per container, and
+  # only for spaces being read. A failed check serves the cached copy and retries
+  # after the next interval. 0 disables the check. If source_cache.refresh_check_ttl_hours
+  # is also set, the shorter positive value wins and 0 in either disables it.
+  # Override: CODEKB_CONTEXT_REVALIDATE_SECONDS.
+  context_revalidate_seconds: 30
+
   # The most background jobs (space analysis, zip-upload analysis, space
   # refresh, space and hyperspace overview) one API process runs at once; each
   # running job has its own thread. When this many are running, a new job is
@@ -522,10 +531,11 @@ source_cache:
   # plus the working set of any analyses running concurrently.
   max_size_gb: 10
 
-  # How long (hours) a cached source tree and KB context are trusted before being
-  # re-checked for a refresh that ran on another container. Past this, a cheap S3
-  # HEAD compares the recorded ETag with the current one; a mismatch drops the local
-  # tree and KB context so the next read re-hydrates. 0 disables the check (caches
-  # then refresh only on eviction or restart).
+  # Upper bound (hours) on how long a cached source tree and KB context are trusted
+  # before being re-checked for a refresh that ran on another container. Past this, a
+  # cheap S3 HEAD compares the recorded ETag with the current one; a mismatch drops
+  # the local tree and KB context so the next read re-hydrates. The check normally
+  # runs sooner: service.context_revalidate_seconds (default 30 seconds) applies too,
+  # and the shorter positive value wins. 0 here disables the check entirely.
   # Override: CODEKB_SOURCE_CACHE_REFRESH_CHECK_TTL_HOURS.
   refresh_check_ttl_hours: 4
