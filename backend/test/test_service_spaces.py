@@ -319,9 +319,9 @@ class TestDeleteSpaceVectorCleanup:
     ):
         """A space with a status.json but NO committed knowledge_base.json (e.g.
         one that FAILED before analysis finished) is still deletable: key
-        reconstruction sees the KB is absent and returns zero keys, so no vectors
-        are deleted, but the delete completes and removes the space's metadata
-        entirely (no tombstone; get_analysis_status synthesizes NOT_FOUND)."""
+        reconstruction sees the KB is absent and returns zero keys, the sweep
+        removes any stray vector, and the delete completes and removes the
+        space's metadata entirely (no tombstone; get_analysis_status synthesizes NOT_FOUND)."""
         codekb_service = CodeKBService.instance()
         store = mock_s3vectors._vectors_store
         # Status exists, but there is NO knowledge_base.json object, so
@@ -336,9 +336,9 @@ class TestDeleteSpaceVectorCleanup:
 
         await codekb_service.delete_space("no-kb-space")
 
-        # No KB -> zero keys -> the stray vector is not deleted ...
-        assert "no-kb-space::mod.fn" in store
-        # ... but the delete completed and removed the space's metadata entirely:
+        # No KB -> zero KB-derived keys, but the sweep removes the stray vector ...
+        assert "no-kb-space::mod.fn" not in store
+        # ... and the delete completed and removed the space's metadata entirely:
         # no status.json tombstone remains, the status is synthesized as
         # NOT_FOUND, and the space no longer appears in the listing.
         assert codekb_service._read_status("no-kb-space") is None
@@ -398,55 +398,6 @@ class TestDeleteSpaceVectorCleanup:
         assert f"{space_id}::mod.fn" in store
         assert codekb_service._read_status(space_id).get("status") == "FAILED"
         assert any(s["space_id"] == space_id for s in codekb_service.list_spaces())
-
-    @pytest.mark.anyio
-    async def test_refresh_orphan_residual_is_left_by_kb_keyed_path(self, mock_s3vectors):
-        """ACCEPTED, DOCUMENTED TRADEOFF (orphan safety) — locks in the chosen design.
-
-        A space refresh can evict a component from knowledge_base.json while that
-        component's per-component vector delete fails; the refresh pipeline
-        tolerates this as a harmless same-tenant orphan and still commits the
-        reduced KB (see ``RefreshOrchestrator._step_vector_deletes``). The vector
-        then survives in the shared index with no corresponding KB component.
-
-        Because the KB-keyed path reconstructs keys ONLY from the committed KB,
-        it cannot see that stale key, so the orphan is intentionally left behind.
-        There is no full-index scan to sweep it. This test pins that behavior so
-        it cannot change silently.
-
-        NOTE: the review loop's aggregation rule flags this residual as blocking
-        by policy; the product owner has reviewed and explicitly accepted it as
-        the intended tradeoff (deletion runs in a background task behind the
-        async/202 route, so response speed is unaffected). See
-        ``.agents/tasks/optimize-vector-delete-2026-10-08/verification.md``.
-        """
-        codekb_service = CodeKBService.instance()
-        store = mock_s3vectors._vectors_store
-        # Committed (reduced) KB holds only the surviving component ``mod.fn``.
-        _seed_ready_space(codekb_service, "refresh-orphan-space")
-        # Active vector for the surviving KB component.
-        store["refresh-orphan-space::mod.fn"] = {
-            "key": "refresh-orphan-space::mod.fn",
-            "data": {"float32": [0.1] * 1024},
-            "metadata": {"space_id": "refresh-orphan-space", "description": "kept"},
-        }
-        # Refresh-orphan: a prior space refresh evicted ``removed.fn`` and its
-        # vector delete FAILED, so the vector lingers even though the id is absent
-        # from the committed KB. It still carries metadata.space_id.
-        store["refresh-orphan-space::removed.fn"] = {
-            "key": "refresh-orphan-space::removed.fn",
-            "data": {"float32": [0.1] * 1024},
-            "metadata": {"space_id": "refresh-orphan-space", "description": "orphan"},
-        }
-        mock_s3vectors.list_vectors.reset_mock()
-
-        await codekb_service.delete_space("refresh-orphan-space")
-
-        # The KB-keyed path ran (no scan) and removed exactly the KB-derived key...
-        assert mock_s3vectors.list_vectors.call_count == 0
-        assert "refresh-orphan-space::mod.fn" not in store
-        # ...and left the refresh-orphan behind: the accepted, documented residual.
-        assert "refresh-orphan-space::removed.fn" in store
 
     @pytest.mark.anyio
     async def test_foreign_prefix_component_is_skipped_and_logged(

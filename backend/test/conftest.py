@@ -122,8 +122,12 @@ def mock_s3vectors():
         returnDistance: bool = True,
         returnMetadata: bool = True,
     ) -> Dict[str, Any]:
+        items = list(vectors_store.items())
+        eq = (filter or {}).get("space_id", {})
+        if isinstance(eq, dict) and "$eq" in eq:
+            items = [kv for kv in items if kv[1].get("metadata", {}).get("space_id") == eq["$eq"]]
         results = []
-        for key, vec_data in list(vectors_store.items())[:topK]:
+        for key, vec_data in items[:topK]:
             result = {"key": key}
             if returnDistance:
                 result["distance"] = 0.5  # mock

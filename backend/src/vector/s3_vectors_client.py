@@ -485,12 +485,59 @@ class S3VectorsClient:
             )
         return total_submitted
 
+    def delete_vectors_for_space(
+        self, space_id: str, *, top_k: Optional[int] = None, max_rounds: int = 1000
+    ) -> int:
+        """Delete every vector whose ``space_id`` metadata equals ``space_id``.
+
+        Finds vectors through a filtered query rather than scanning the index, so
+        it also reaches vectors that no knowledge base lists (for example those a
+        failed refresh wrote before its commit). Returns the number of keys
+        deleted. Raises ``StorageError`` if a round makes no progress or the round
+        budget runs out, so a stuck sweep fails loudly instead of looping.
+        """
+        page = min(top_k if top_k is not None else self._MAX_TOP_K, self._MAX_TOP_K)
+        if page < 1:
+            raise ValueError("top_k must be at least 1")
+        prefix = f"{space_id}::"
+        probe = [1.0] + [0.0] * (self._dimension - 1)
+        tried: set[str] = set()
+        total = 0
+        for _ in range(max_rounds):
+            results = self._query_vectors(probe, page, {"space_id": {"$eq": space_id}})
+            returned = [r["key"] for r in results if r.get("key")]
+            if not returned:
+                return total
+            keys: list[str] = []
+            for key in returned:
+                if key.startswith(prefix):
+                    keys.append(key)
+                else:
+                    logger.error(
+                        f"Vector sweep for '{space_id}': key '{key}' does not start with "
+                        f"the '{prefix}' prefix - SKIPPING (cross-tenant guard)."
+                    )
+            if not keys:
+                return total
+            if all(key in tried for key in keys):
+                raise StorageError(
+                    f"Vector sweep for '{space_id}' made no progress: "
+                    f"{len(keys)} key(s) were returned again after being deleted."
+                )
+            tried.update(keys)
+            total += self.delete_vectors_by_keys(keys)
+        raise StorageError(
+            f"Vector sweep for '{space_id}' did not finish within {max_rounds} rounds."
+        )
+
     # ── internal helpers ────────────────────────────────────────────────
 
     # S3 Vectors DeleteVectors API accepts at most 500 keys per call.
     _DELETE_BATCH_SIZE = 500
     # S3 Vectors GetVectors API accepts at most 100 keys per call.
     _GET_BATCH_SIZE = 100
+    # S3 Vectors QueryVectors returns at most 100 results (topK).
+    _MAX_TOP_K = 100
 
     def _flush_delete_batch(self, keys: List[str]) -> int:
         """Delete a single batch of up to 500 keys."""

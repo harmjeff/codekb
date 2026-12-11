@@ -18,6 +18,12 @@ infrastructure together.
 - Korean UI (`ko`) in the language switcher, and Korean as an output language
   for generated descriptions and the Space Overview.
 
+### Fixed
+
+- Deleting a space with `delete_space` now also removes vectors that are not listed in
+  its knowledge base (left by a failed refresh), so a deleted space leaves nothing in
+  the vector index.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added

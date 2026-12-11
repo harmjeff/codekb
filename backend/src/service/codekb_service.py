@@ -1149,8 +1149,13 @@ class CodeKBService:
                 vector_client = S3VectorsClient()
                 keys = await asyncio.to_thread(self._vector_keys_for_space, space_id)
                 deleted = await asyncio.to_thread(vector_client.delete_vectors_by_keys, keys)
-                if deleted:
-                    logger.info(f"Vector cleanup for '{space_id}': {deleted} key(s) processed")
+                # Also sweep vectors the KB does not list (e.g. left by a failed refresh).
+                swept = await asyncio.to_thread(vector_client.delete_vectors_for_space, space_id)
+                if deleted or swept:
+                    logger.info(
+                        f"Vector cleanup for '{space_id}': {deleted} KB-listed and "
+                        f"{swept} unlisted key(s) processed"
+                    )
             except Exception as e:
                 logger.error(
                     f"Vector cleanup failed for '{space_id}'; aborting delete before "
